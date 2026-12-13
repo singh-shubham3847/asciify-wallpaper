@@ -7,8 +7,10 @@ NumPy tile assembly + FFmpeg streaming pipe for high-throughput 4K encoding.
 
 from __future__ import annotations
 
-import math
 import os
+os.environ.setdefault("SHIM_MCCOMPAT", "0x800000001")
+
+import math
 import shutil
 import subprocess
 import time
@@ -119,13 +121,26 @@ PRESETS: dict[str, dict] = {
 }
 
 RESOLUTIONS: dict[str, tuple[int, int]] = {
+    "8k": (7680, 4320),
     "4k": (3840, 2160),
     "1440p": (2560, 1440),
     "1080p": (1920, 1080),
     "720p": (1280, 720),
+    "8k-vertical": (4320, 7680),
     "4k-vertical": (2160, 3840),
     "1080p-vertical": (1080, 1920),
 }
+
+PNG_ONLY_RESOLUTIONS = {"8k", "8k-vertical"}
+
+
+def is_png_only_resolution(spec: str, source_size: tuple[int, int] = (3840, 2160)) -> bool:
+    """Return True for resolutions above 4K (8K), which are supported for PNG stills only."""
+    key = spec.strip().lower()
+    if key in PNG_ONLY_RESOLUTIONS:
+        return True
+    w, h = parse_resolution(spec, source_size)
+    return max(w, h) > 4096
 
 DEFAULT_FONT_CANDIDATES = [
     r"C:\Windows\Fonts\consolab.ttf",
@@ -633,13 +648,99 @@ def convert_image(
     cv2.imwrite(str(output_png), out)
 
     elapsed = time.perf_counter() - t0
+    png_size_mb = round(output_png.stat().st_size / (1024 * 1024), 2) if output_png.exists() else 0.0
     return {
         "input": str(input_path),
         "output_png": str(output_png),
         "resolution": [tw, th],
         "grid": [cols, rows],
         "device": device_used,
+        "file_size_mb": png_size_mb,
         "elapsed_sec": round(elapsed, 3),
+    }
+
+
+def read_frame_at(
+    input_path: str | Path, frame_index: Optional[int] = None, still_fraction: float = 0.25
+) -> tuple[np.ndarray, int, dict]:
+    """Read a single BGR frame from an image, GIF, WebP, or video."""
+    info = probe_video_info(input_path)
+    path = Path(input_path)
+    if info["is_image"]:
+        img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if img is None:
+            pil_img = Image.open(str(path)).convert("RGB")
+            img = cv2.cvtColor(np.asarray(pil_img), cv2.COLOR_RGB2BGR)
+        return img, 0, info
+
+    total = max(1, info["frame_count"])
+    idx = (
+        max(0, min(total - 1, int(frame_index)))
+        if frame_index is not None
+        else max(0, min(total - 1, int(round(total * still_fraction))))
+    )
+    ext = path.suffix.lower()
+    if ext in (".webp", ".gif"):
+        pil = Image.open(str(path))
+        pil.seek(idx)
+        frame = cv2.cvtColor(np.asarray(pil.convert("RGB")), cv2.COLOR_RGB2BGR)
+        return frame, idx, info
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise ValueError(f"Could not open video: {path}")
+    try:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = cap.read()
+        if not ok or frame is None:
+            raise ValueError(f"Could not read frame {idx} from {path}")
+        return frame, idx, info
+    finally:
+        cap.release()
+
+
+def render_still_frame_png(
+    input_path: str | Path,
+    output_png: str | Path,
+    config: RenderConfig,
+    frame_index: Optional[int] = None,
+    still_fraction: float = 0.25,
+) -> dict:
+    """Render a single still frame (up to 8K) from a video, GIF, WebP, or image as PNG only."""
+    t0 = time.perf_counter()
+    frame_bgr, used_idx, info = read_frame_at(input_path, frame_index, still_fraction)
+    sh, sw = frame_bgr.shape[:2]
+    tw, th = parse_resolution(config.resolution, (sw, sh))
+
+    renderer = create_renderer(config, (tw, th))
+    try:
+        out = renderer.render_frame(frame_bgr, use_temporal=False)
+        cols, rows = renderer.cols, renderer.rows
+        device_used = getattr(renderer, "gpu_name", "CPU")
+    finally:
+        if hasattr(renderer, "close"):
+            renderer.close()
+
+    output_png = Path(output_png)
+    output_png.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(output_png), out)
+
+    elapsed = time.perf_counter() - t0
+    png_size_mb = round(output_png.stat().st_size / (1024 * 1024), 2) if output_png.exists() else 0.0
+    return {
+        "input": str(input_path),
+        "output_png": str(output_png),
+        "resolution": [tw, th],
+        "grid": [cols, rows],
+        "frame_index": used_idx,
+        "total_frames": info["frame_count"],
+        "device": device_used,
+        "file_size_mb": png_size_mb,
+        "elapsed_sec": round(elapsed, 3),
+        "png_only": True,
     }
 
 
@@ -750,6 +851,7 @@ def convert_video(
     config: RenderConfig,
     output_png: Optional[str | Path] = None,
     output_webp: Optional[str | Path] = None,
+    png_resolution: Optional[str] = None,
     still_frame_fraction: float = 0.25,
     progress_cb: Optional[Callable[[int, int, float], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
@@ -762,6 +864,11 @@ def convert_video(
     t0 = time.perf_counter()
     info = probe_video_info(input_path)
     sw, sh = info["width"], info["height"]
+    if is_png_only_resolution(config.resolution, (sw, sh)):
+        raise ValueError(
+            f"Resolution '{config.resolution}' is PNG-only. Use render_still_frame_png() "
+            "or choose 4k/1440p/1080p/720p for MP4 video."
+        )
     src_fps = info["fps"]
     fps = float(config.fps) if (config.fps and config.fps > 0) else src_fps
     src_frames = info["frame_count"]
@@ -827,6 +934,8 @@ def convert_video(
 
     still_idx = max(0, min(total_frames - 1, int(round(total_frames * still_frame_fraction))))
     saved_still = False
+    still_src_frame: Optional[np.ndarray] = None
+    separate_png_res = bool(output_png and png_resolution and png_resolution != config.resolution)
     frames_written = 0
 
     try:
@@ -837,11 +946,14 @@ def convert_video(
             if config.max_duration and idx >= total_frames:
                 break
 
+            if separate_png_res and still_src_frame is None and idx >= still_idx:
+                still_src_frame = frame.copy()
+
             assert proc.stdin is not None
             if is_gpu:
                 raw_rgb = renderer.render_frame_rgb_bytes(frame, use_temporal=True)
                 proc.stdin.write(raw_rgb)
-                if output_png and not saved_still and idx >= still_idx:
+                if output_png and not separate_png_res and not saved_still and idx >= still_idx:
                     png_path = Path(output_png)
                     png_path.parent.mkdir(parents=True, exist_ok=True)
                     arr_rgb = np.frombuffer(raw_rgb, dtype=np.uint8).reshape(th, tw, 3)
@@ -850,7 +962,7 @@ def convert_video(
             else:
                 ascii_frame = renderer.render_frame(frame, use_temporal=True)
                 proc.stdin.write(ascii_frame.tobytes())
-                if output_png and not saved_still and idx >= still_idx:
+                if output_png and not separate_png_res and not saved_still and idx >= still_idx:
                     png_path = Path(output_png)
                     png_path.parent.mkdir(parents=True, exist_ok=True)
                     cv2.imwrite(str(png_path), ascii_frame)
@@ -882,6 +994,21 @@ def convert_video(
         if hasattr(renderer, "close"):
             renderer.close()
 
+    # Render separate higher-res (e.g. 8K) PNG still after video renderer context is closed
+    if separate_png_res and output_png and still_src_frame is not None:
+        png_cfg = RenderConfig(**{**config.to_dict(), "resolution": png_resolution})
+        pw, ph = parse_resolution(png_resolution, (sw, sh))
+        png_renderer = create_renderer(png_cfg, (pw, ph))
+        try:
+            png_frame = png_renderer.render_frame(still_src_frame, use_temporal=False)
+        finally:
+            if hasattr(png_renderer, "close"):
+                png_renderer.close()
+        png_path = Path(output_png)
+        png_path.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(png_path), png_frame)
+        saved_still = True
+
     # Optional animated WebP preview (960px wide for compact sharing like asciilicious README)
     if output_webp and frames_written > 0:
         webp_path = Path(output_webp)
@@ -906,6 +1033,11 @@ def convert_video(
 
     elapsed = time.perf_counter() - t0
     file_size_mb = round(output_mp4.stat().st_size / (1024 * 1024), 2) if output_mp4.exists() else 0.0
+    png_size_mb = (
+        round(Path(output_png).stat().st_size / (1024 * 1024), 2)
+        if output_png and saved_still and Path(output_png).exists()
+        else None
+    )
     return {
         "input": str(input_path),
         "output_mp4": str(output_mp4),
@@ -918,6 +1050,7 @@ def convert_video(
         "frames": frames_written,
         "fps": round(fps, 3),
         "file_size_mb": file_size_mb,
+        "png_size_mb": png_size_mb,
         "elapsed_sec": round(elapsed, 3),
         "render_fps": round(frames_written / max(elapsed, 1e-6), 2),
     }

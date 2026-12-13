@@ -361,10 +361,12 @@
           <label class="field">
             <span>Resolution</span>
             <select id="resolution">
+              <option value="8k">8K PNG Only (7680x4320)</option>
               <option value="4k" selected>4K (3840x2160)</option>
               <option value="1440p">1440p (2560x1440)</option>
               <option value="1080p">1080p (1920x1080)</option>
               <option value="720p">720p (1280x720)</option>
+              <option value="8k-vertical">8K Phone PNG Only (4320x7680)</option>
               <option value="4k-vertical">4K Phone (2160x3840)</option>
               <option value="1080p-vertical">1080p Phone (1080x1920)</option>
               <option value="source">Match Source</option>
@@ -415,6 +417,9 @@
           <div class="field-head"><span>Cell Height (Density)</span><span class="field-val" id="val_cell_height">16px</span></div>
           <input id="cell_height" type="range" min="10" max="28" step="1" value="16" />
         </label>
+        <div id="pngOnlyNote" style="display:none;font-size:11.5px;color:var(--accent-2);background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.3);border-radius:6px;padding:7px 9px;">
+          8K mode exports an ultra-detailed <b>PNG still</b> of the scrubbed frame only (no 8K video).
+        </div>
       </div>
 
       <div class="card">
@@ -463,54 +468,58 @@
 
       <div class="card">
         <div class="card-title">5. Hardware &amp; Export</div>
-        <div class="two-col">
-          <label class="field">
-            <span>Render Device</span>
-            <select id="device">
-              <option value="auto" selected>Auto (RTX GPU)</option>
-              <option value="gpu">Force GPU</option>
-              <option value="cpu">CPU (NumPy)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Video Encoder</span>
-            <select id="codec">
-              <option value="auto" selected>Auto (H.264 NVENC)</option>
-              <option value="h264_nvenc">H.264 NVENC</option>
-              <option value="hevc_nvenc">HEVC NVENC (Smaller)</option>
-              <option value="libx264">x264 (CPU)</option>
-              <option value="libx265">x265 (CPU)</option>
-            </select>
-          </label>
-        </div>
-        <div class="two-col">
+        <label class="field">
+          <span>Render Device</span>
+          <select id="device">
+            <option value="auto" selected>Auto (RTX GPU)</option>
+            <option value="gpu">Force GPU</option>
+            <option value="cpu">CPU (NumPy)</option>
+          </select>
+        </label>
+        <div id="videoExportOpts" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <label class="field">
+              <span>Video Encoder</span>
+              <select id="codec">
+                <option value="auto" selected>Auto (H.264 NVENC)</option>
+                <option value="h264_nvenc">H.264 NVENC</option>
+                <option value="hevc_nvenc">HEVC NVENC (Smaller)</option>
+                <option value="libx264">x264 (CPU)</option>
+                <option value="libx265">x265 (CPU)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Max Bitrate</span>
+              <select id="max_bitrate">
+                <option value="" selected>Unlimited</option>
+                <option value="35M">35 Mbps</option>
+                <option value="20M">20 Mbps</option>
+                <option value="12M">12 Mbps</option>
+                <option value="6M">6 Mbps (Tiny)</option>
+              </select>
+            </label>
+          </div>
           <label class="field">
             <div class="field-head"><span>Quality (CRF/CQ)</span><span class="field-val" id="val_crf">23</span></div>
             <input id="crf" type="range" min="15" max="34" step="1" value="23" />
           </label>
-          <label class="field">
-            <span>Max Bitrate</span>
-            <select id="max_bitrate">
-              <option value="" selected>Unlimited</option>
-              <option value="35M">35 Mbps</option>
-              <option value="20M">20 Mbps</option>
-              <option value="12M">12 Mbps</option>
-              <option value="6M">6 Mbps (Tiny)</option>
-            </select>
+          <label class="check-row">
+            <span>Also save PNG still</span>
+            <input id="export_png" type="checkbox" checked />
+          </label>
+          <label class="check-row">
+            <span>Upgrade still PNG to 8K (7680x4320)</span>
+            <input id="export_png_8k" type="checkbox" />
+          </label>
+          <label class="check-row">
+            <span>Also save Animated WebP</span>
+            <input id="export_webp" type="checkbox" />
+          </label>
+          <label class="check-row">
+            <span>Keep source audio</span>
+            <input id="keep_audio" type="checkbox" />
           </label>
         </div>
-        <label class="check-row">
-          <span>Also save 4K PNG still</span>
-          <input id="export_png" type="checkbox" checked />
-        </label>
-        <label class="check-row">
-          <span>Also save Animated WebP</span>
-          <input id="export_webp" type="checkbox" />
-        </label>
-        <label class="check-row">
-          <span>Keep source audio</span>
-          <input id="keep_audio" type="checkbox" />
-        </label>
         <button id="renderBtn" class="primary" disabled>Render 4K ASCII Wallpaper</button>
       </div>
     </aside>
@@ -729,12 +738,14 @@
 
     async function startRender() {
       if (!state.fileId) return;
+      const resVal = $("resolution").value;
+      const is8k = resVal === "8k" || resVal === "8k-vertical";
       $("renderBtn").disabled = true;
       $("progressBox").classList.add("visible");
       $("downloadRow").style.display = "none";
       $("downloadRow").innerHTML = "";
       $("barFill").style.width = "0%";
-      $("progressText").textContent = "Starting 4K FFmpeg render...";
+      $("progressText").textContent = is8k ? "Rendering 8K PNG still on GPU..." : "Starting FFmpeg render...";
       $("progressStats").textContent = "0%";
 
       const res = await fetch("/api/render", {
@@ -742,8 +753,10 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           file_id: state.fileId,
-          export_png: $("export_png").checked,
-          export_webp: $("export_webp").checked,
+          frame_index: Number($("frameSlider").value),
+          export_png: $("export_png").checked || is8k,
+          export_webp: is8k ? false : $("export_webp").checked,
+          png_resolution: !is8k && $("export_png_8k").checked ? "8k" : null,
           still_fraction: Number($("frameSlider").value) / Math.max(1, Number($("frameSlider").max)),
           config: gatherConfig(),
         }),
@@ -764,13 +777,20 @@
         $("progressStats").textContent = `${pct.toFixed(1)}% (${job.done}/${job.total})`;
 
         if (job.status === "running") {
-          $("progressText").textContent = `Rendering frames... elapsed ${job.elapsed}s | ETA ${job.eta}s`;
+          $("progressText").textContent = is8k
+            ? `Rendering 8K PNG... ${job.elapsed}s`
+            : `Rendering frames... elapsed ${job.elapsed}s | ETA ${job.eta}s`;
         } else if (job.status === "done") {
           clearInterval(state.renderPoll);
           $("renderBtn").disabled = false;
           const r = job.result;
           const sizeStr = r.file_size_mb !== undefined ? ` | ${r.file_size_mb} MB` : "";
-          $("progressText").textContent = `Complete in ${r.elapsed_sec}s (${r.render_fps || ""} fps) — ${r.resolution[0]}x${r.resolution[1]} @ ${r.fps || ""}fps${sizeStr} [${(r.device || "CPU").split("/")[0]} + ${r.codec || ""}]`;
+          const gridStr = r.grid ? ` | ${r.grid[0]}x${r.grid[1]} chars` : "";
+          if (r.png_only || !r.urls?.mp4) {
+            $("progressText").textContent = `Complete in ${r.elapsed_sec}s — ${r.resolution[0]}x${r.resolution[1]}${gridStr}${sizeStr} [${(r.device || "CPU").split("/")[0]}]`;
+          } else {
+            $("progressText").textContent = `Complete in ${r.elapsed_sec}s (${r.render_fps || ""} fps) — ${r.resolution[0]}x${r.resolution[1]} @ ${r.fps || ""}fps${sizeStr} [${(r.device || "CPU").split("/")[0]} + ${r.codec || ""}]`;
+          }
           const row = $("downloadRow");
           row.style.display = "flex";
           const urls = r.urls || {};
@@ -784,7 +804,12 @@
             $("resultVideo").style.display = "block";
             $("viewModeBtn").textContent = "Show Live Preview";
           }
-          if (urls.png) row.innerHTML += `<a class="btn" href="${urls.png}" download>Download 4K PNG</a>`;
+          if (urls.png) {
+            const pngSize = r.png_size_mb ?? (r.png_only ? r.file_size_mb : null);
+            const pngTag = is8k || $("export_png_8k").checked ? "8K PNG" : "PNG";
+            const pngLabel = pngSize != null ? `Download ${pngTag} (${pngSize} MB)` : `Download ${pngTag}`;
+            row.innerHTML += `<a class="btn" href="${urls.png}" download>${pngLabel}</a>`;
+          }
           if (urls.webp) row.innerHTML += `<a class="btn" href="${urls.webp}" download>Download WebP</a>`;
         } else if (job.status === "error") {
           clearInterval(state.renderPoll);
@@ -817,9 +842,22 @@
     for (const id of sliderIds) {
       $(id).oninput = () => { updateReadouts(); schedulePreview(); };
     }
-    for (const id of ["resolution", "fit_mode", "color_mode", "ramp", "edge_glyphs"]) {
+    function syncResolutionMode() {
+      const r = $("resolution").value;
+      const is8k = r === "8k" || r === "8k-vertical";
+      $("pngOnlyNote").style.display = is8k ? "block" : "none";
+      $("videoExportOpts").style.opacity = is8k ? "0.4" : "1";
+      $("videoExportOpts").style.pointerEvents = is8k ? "none" : "auto";
+      $("fps").disabled = is8k;
+      $("renderBtn").textContent = is8k
+        ? "Render 8K PNG Still (PNG Only)"
+        : `Render ${r.toUpperCase()} ASCII Wallpaper`;
+    }
+    $("resolution").onchange = () => { syncResolutionMode(); schedulePreview(); };
+    for (const id of ["fit_mode", "color_mode", "ramp", "edge_glyphs"]) {
       $(id).onchange = () => schedulePreview();
     }
+    syncResolutionMode();
     $("zoomBtn").onclick = () => {
       state.zoomCrop = !state.zoomCrop;
       $("zoomBtn").textContent = `1:1 Pixel Zoom: ${state.zoomCrop ? "ON" : "OFF"}`;

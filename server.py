@@ -26,11 +26,13 @@ from engine import (
     RESOLUTIONS,
     AsciiRenderer,
     RenderConfig,
-    convert_image,
     convert_video,
+    create_renderer,
     detect_capabilities,
+    is_png_only_resolution,
     parse_resolution,
     probe_video_info,
+    render_still_frame_png,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -340,8 +342,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 # For responsive live preview, render at 1080p scale with proportional cell_height
                 # unless user requests 1:1 4K pixel crop
                 if zoom_crop:
-                    renderer = AsciiRenderer(cfg, (tw, th))
-                    out_bgr = renderer.render_frame(src_frame, use_temporal=False)
+                    renderer = create_renderer(cfg, (tw, th))
+                    try:
+                        out_bgr = renderer.render_frame(src_frame, use_temporal=False)
+                    finally:
+                        if hasattr(renderer, "close"):
+                            renderer.close()
                     cx, cy = tw // 2, th // 2
                     half_w, half_h = min(480, tw // 2), min(270, th // 2)
                     preview_bgr = out_bgr[cy - half_h : cy + half_h, cx - half_w : cx + half_w]
@@ -384,7 +390,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 cfg = _build_config(payload.get("config", {}))
                 export_png = bool(payload.get("export_png", True))
                 export_webp = bool(payload.get("export_webp", False))
+                png_resolution = payload.get("png_resolution") or None
+                frame_index = payload.get("frame_index")
                 still_frac = float(payload.get("still_fraction", 0.25))
+                png_only = entry["info"]["is_image"] or is_png_only_resolution(
+                    cfg.resolution, (entry["info"]["width"], entry["info"]["height"])
+                )
 
                 job_id = uuid.uuid4().hex[:12]
                 stem = Path(entry["filename"]).stem
@@ -396,7 +407,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "job_id": job_id,
                         "status": "running",
                         "done": 0,
-                        "total": entry["info"]["frame_count"],
+                        "total": 1 if png_only else entry["info"]["frame_count"],
                         "elapsed": 0.0,
                         "eta": 0.0,
                         "result": None,
@@ -406,13 +417,19 @@ class StudioHandler(BaseHTTPRequestHandler):
                 def run_job() -> None:
                     try:
                         src_path: Path = entry["path"]
-                        if entry["info"]["is_image"]:
+                        if png_only:
                             out_png = OUTPUT_DIR / f"{base_name}.png"
-                            res = convert_image(src_path, out_png, cfg)
+                            res = render_still_frame_png(
+                                src_path,
+                                out_png,
+                                cfg,
+                                frame_index=int(frame_index) if frame_index is not None else None,
+                                still_fraction=still_frac,
+                            )
                             res["urls"] = {"png": f"/outputs/{out_png.name}"}
                         else:
                             out_mp4 = OUTPUT_DIR / f"{base_name}.mp4"
-                            out_png = OUTPUT_DIR / f"{base_name}.png" if export_png else None
+                            out_png = OUTPUT_DIR / f"{base_name}.png" if (export_png or png_resolution) else None
                             out_webp = OUTPUT_DIR / f"{base_name}.webp" if export_webp else None
 
                             def on_prog(done: int, total: int, elapsed: float) -> None:
@@ -434,6 +451,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                                 cfg,
                                 output_png=out_png,
                                 output_webp=out_webp,
+                                png_resolution=png_resolution,
                                 still_frame_fraction=still_frac,
                                 progress_cb=on_prog,
                             )

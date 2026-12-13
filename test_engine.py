@@ -137,6 +137,54 @@ class TestAsciifyEngine(unittest.TestCase):
         self.assertAlmostEqual(out_info["fps"], 15.0, delta=0.5)
         self.assertLess(res["file_size_mb"], 3.0)
 
+    def test_8k_png_only_mode(self) -> None:
+        demo_mp4 = self.tmp / "demo_src.mp4"
+        generate_demo_wallpaper(demo_mp4, seconds=0.4, fps=15)
+
+        # 1. Direct convert_video with 8k must raise ValueError (PNG-only)
+        with self.assertRaises(ValueError):
+            convert_video(
+                demo_mp4,
+                self.tmp / "bad.mp4",
+                RenderConfig.from_preset("katana-accent", resolution="8k"),
+            )
+
+        # 2. CLI --resolution 8k on a video outputs PNG only (no MP4)
+        out_png = self.tmp / "demo_8k.png"
+        rc = cli_main(
+            [
+                str(demo_mp4),
+                "-o",
+                str(out_png),
+                "--preset",
+                "katana-accent",
+                "--resolution",
+                "8k",
+                "--frame",
+                "2",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertTrue(out_png.is_file())
+        self.assertFalse(out_png.with_suffix(".mp4").exists())
+        img_8k = cv2.imread(str(out_png))
+        self.assertEqual(img_8k.shape, (4320, 7680, 3))
+
+        # 3. Video render at 1080p + separate 8K PNG still
+        out_mp4 = self.tmp / "vid_1080p.mp4"
+        still_8k = self.tmp / "vid_still_8k.png"
+        res = convert_video(
+            demo_mp4,
+            out_mp4,
+            RenderConfig.from_preset("vivid-color", resolution="1080p", crf=24),
+            output_png=still_8k,
+            png_resolution="8k",
+        )
+        self.assertTrue(out_mp4.is_file())
+        self.assertTrue(still_8k.is_file())
+        self.assertEqual(res["resolution"], [1920, 1080])
+        self.assertEqual(cv2.imread(str(still_8k)).shape, (4320, 7680, 3))
+
 
 if __name__ == "__main__":
     unittest.main()

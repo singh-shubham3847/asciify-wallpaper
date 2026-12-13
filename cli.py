@@ -10,9 +10,10 @@ from engine import (
     PRESETS,
     RAMPS,
     RenderConfig,
-    convert_image,
     convert_video,
+    is_png_only_resolution,
     probe_video_info,
+    render_still_frame_png,
 )
 
 
@@ -45,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--resolution",
         default="4k",
-        help="Target resolution: 4k, 1440p, 1080p, 720p, 4k-vertical, source, or WxH",
+        help="Target resolution: 8k (PNG only), 8k-vertical (PNG only), 4k, 1440p, 1080p, 720p, 4k-vertical, 1080p-vertical, source, or WxH",
     )
     p.add_argument(
         "--fit",
@@ -96,7 +97,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--max-duration", type=float, default=None, help="Limit output duration in seconds")
     p.add_argument("--keep-audio", action="store_true", help="Preserve audio track from input video")
-    p.add_argument("--png", action="store_true", help="Also export a 4K PNG still wallpaper alongside MP4")
+    p.add_argument("--png", action="store_true", help="Also export a PNG still wallpaper alongside MP4")
+    p.add_argument("--png-8k", action="store_true", help="Export an ultra-detailed 8K (7680x4320) PNG still alongside MP4")
+    p.add_argument("--frame", type=int, default=None, help="Specific video frame index for PNG / 8K PNG-only export")
     p.add_argument("--webp", action="store_true", help="Also export an animated WebP preview alongside MP4")
     p.add_argument("--font", default=None, help="Path to custom monospace .ttf/.otf font")
     return p
@@ -139,18 +142,27 @@ def main(argv: list[str] | None = None) -> int:
     info = probe_video_info(inp)
     res_tag = args.resolution.lower().replace("x", "-")
 
-    if info["is_image"]:
+    if info["is_image"] or is_png_only_resolution(args.resolution, (info["width"], info["height"])):
         out_png = Path(args.output) if args.output else inp.with_name(f"{inp.stem}-ascii-{res_tag}.png")
-        print(f"Rendering image -> {out_png} ({args.preset}, {args.resolution})...")
-        result = convert_image(inp, out_png, cfg)
+        if out_png.suffix.lower() != ".png":
+            out_png = out_png.with_suffix(".png")
+        note = " (8K PNG-only mode)" if not info["is_image"] else ""
+        print(f"Rendering PNG still{note} -> {out_png} [{args.preset}, {args.resolution}]...")
+        result = render_still_frame_png(inp, out_png, cfg, frame_index=args.frame)
         print(
             f"Done in {result['elapsed_sec']}s | {result['resolution'][0]}x{result['resolution'][1]} "
-            f"({result['grid'][0]}x{result['grid'][1]} chars) -> {result['output_png']}"
+            f"({result['grid'][0]}x{result['grid'][1]} chars) | {result['file_size_mb']} MB | "
+            f"{result.get('device', 'CPU')} -> {result['output_png']}"
         )
         return 0
 
     out_mp4 = Path(args.output) if args.output else inp.with_name(f"{inp.stem}-ascii-{res_tag}.mp4")
-    out_png = out_mp4.with_suffix(".png") if args.png else None
+    png_res = "8k" if args.png_8k else None
+    out_png = (
+        out_mp4.with_name(f"{inp.stem}-ascii-8k.png")
+        if args.png_8k
+        else (out_mp4.with_suffix(".png") if args.png else None)
+    )
     out_webp = out_mp4.with_suffix(".webp") if args.webp else None
 
     print(
@@ -168,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg,
         output_png=out_png,
         output_webp=out_webp,
+        png_resolution=png_res,
         progress_cb=on_progress,
     )
     sys.stdout.write("\n")

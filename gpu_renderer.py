@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+import os
 from typing import Optional
 
 import cv2
@@ -243,7 +244,8 @@ void main() {
 
 
 def _enable_nvidia_gpu() -> None:
-    """Hint Windows Optimus to route OpenGL to the discrete NVIDIA RTX GPU."""
+    """Force Windows Optimus to route OpenGL to the discrete NVIDIA RTX GPU."""
+    os.environ.setdefault("SHIM_MCCOMPAT", "0x800000001")
     for dll in ("nvcuda.dll", "nvapi64.dll"):
         try:
             lib = ctypes.WinDLL(dll)

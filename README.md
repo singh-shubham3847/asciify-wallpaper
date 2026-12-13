@@ -27,12 +27,12 @@ Convert a live wallpaper video to 4K ASCII MP4 + 4K PNG still + animated WebP:
 python cli.py path/to/live-wallpaper.mp4 --preset katana-accent --png --webp
 ```
 
-Convert a video in monochrome 4K:
+Export an ultra-detailed **8K PNG still** (`7680x4320`, PNG-only) from any video frame or image:
 ```bash
-python cli.py path/to/live-wallpaper.mp4 --preset katana-mono --resolution 4k --png
+python cli.py path/to/live-wallpaper.mp4 --resolution 8k --preset katana-accent --frame 20
 ```
 
-Convert a vertical phone live wallpaper:
+Convert a compact 1080p @ 30fps HEVC video while also exporting an 8K PNG still:
 ```bash
-python cli.py path/to/phone-wallpaper.mp4 --resolution 4k-vertical --preset vivid-color --png
+python cli.py path/to/live-wallpaper.mp4 --resolution 1080p --fps 30 --codec hevc_nvenc --crf 25 --png-8k
 ```
