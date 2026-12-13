@@ -478,16 +478,28 @@ class GpuAsciiRenderer:
 
         read_fbo = self.out_fbo
         if use_glow:
+            # Pass A: Tight blur (1/4 res)
             self.bloom_fbo_a.use()
             self.ctx.viewport = (0, 0, self.bloom_w, self.bloom_h)
             self.out_tex.use(0)
             self.prog_blur["u_tex"].value = 0
-            self.prog_blur["u_dir"].value = (1.6 / self.bloom_w, 0.0)
+            self.prog_blur["u_dir"].value = (1.5 / self.bloom_w, 0.0)
             self.vao_blur.render(moderngl.TRIANGLE_STRIP)
 
             self.bloom_fbo_b.use()
             self.bloom_tex_a.use(0)
-            self.prog_blur["u_dir"].value = (0.0, 1.6 / self.bloom_h)
+            self.prog_blur["u_dir"].value = (0.0, 1.5 / self.bloom_h)
+            self.vao_blur.render(moderngl.TRIANGLE_STRIP)
+
+            # Pass B: Wider halo pass for smooth high-intensity neon bloom
+            self.bloom_fbo_a.use()
+            self.bloom_tex_b.use(0)
+            self.prog_blur["u_dir"].value = (3.2 / self.bloom_w, 0.0)
+            self.vao_blur.render(moderngl.TRIANGLE_STRIP)
+
+            self.bloom_fbo_b.use()
+            self.bloom_tex_a.use(0)
+            self.prog_blur["u_dir"].value = (0.0, 3.2 / self.bloom_h)
             self.vao_blur.render(moderngl.TRIANGLE_STRIP)
 
             self.comp_fbo.use()

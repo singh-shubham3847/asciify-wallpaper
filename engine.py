@@ -477,7 +477,7 @@ class AsciiRenderer:
             small_w = max(64, self.target_w // 4)
             small_h = max(64, self.target_h // 4)
             blur = cv2.resize(canvas, (small_w, small_h), interpolation=cv2.INTER_AREA)
-            blur = cv2.GaussianBlur(blur, (0, 0), sigmaX=4.5, sigmaY=4.5)
+            blur = cv2.GaussianBlur(blur, (0, 0), sigmaX=6.0, sigmaY=6.0)
             blur = cv2.resize(blur, (self.target_w, self.target_h), interpolation=cv2.INTER_LINEAR)
             canvas = cv2.addWeighted(canvas, 1.0, blur, float(cfg.glow), 0.0)
 

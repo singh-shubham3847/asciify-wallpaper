@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--color-floor", type=float, default=None, help="Min brightness for colored glyphs 0..1")
     p.add_argument("--edge-boost", type=float, default=None, help="Edge sharpness boost 0..1")
     p.add_argument("--edge-glyphs", action="store_true", help="Use directional | - / \\ glyphs on strong edges")
-    p.add_argument("--glow", type=float, default=None, help="Subtle phosphor bloom intensity 0..1")
+    p.add_argument("--glow", type=float, default=None, help="Neon/phosphor bloom intensity 0..3.0")
     p.add_argument("--temporal-blend", type=float, default=None, help="Inter-frame smoothing 0..0.8")
     p.add_argument("--fps", type=float, default=None, help="Target output framerate (e.g. 24, 30, 60; default: match source)")
     p.add_argument("--crf", type=int, default=23, help="Quality CRF/CQ (lower = higher quality & larger file, default 23)")
