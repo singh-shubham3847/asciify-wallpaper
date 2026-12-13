@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Asciify Wallpaper Studio — 4K Animated ASCII Converter</title>
+  <style>
+    :root {
+      --bg: #07080b;
+      --panel: #0e1117;
+      --panel-2: #141923;
+      --border: #222a38;
+      --text: #e6edf7;
+      --muted: #8b96a9;
+      --accent: #38bdf8;
+      --accent-2: #22d3ee;
+      --green: #34d399;
+      --danger: #f87171;
+      --mono: "Cascadia Mono", "Consolas", "JetBrains Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(14, 17, 23, 0.92);
+      backdrop-filter: blur(8px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(34,211,238,0.08));
+      border: 1px solid rgba(56,189,248,0.35);
+      color: var(--accent-2);
+      letter-spacing: 0.04em;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .brand span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status-pill {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: 0;
+    }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+    aside {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dropzone {
+      border: 1.5px dashed #334155;
+      border-radius: 8px;
+      padding: 16px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      background: rgba(7, 8, 11, 0.55);
+    }
+    .dropzone:hover, .dropzone.drag {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+    }
+    .dropzone strong {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .dropzone small {
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button, .btn {
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #1a2130;
+      color: var(--text);
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+    button:hover, .btn:hover { background: #232c3f; border-color: #3a465c; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #0891b2);
+      border-color: #38bdf8;
+      color: #fff;
+      width: 100%;
+      padding: 10px 14px;
+      font-size: 13.5px;
+    }
+    button.primary:hover { filter: brightness(1.08); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .preset-btn {
+      font-size: 12px;
+      padding: 7px 8px;
+      justify-content: flex-start;
+      background: #10141c;
+    }
+    .preset-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      color: #fff;
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .field-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--text);
+    }
+    .field-val {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent-2);
+    }
+    select, input[type="range"] {
+      width: 100%;
+    }
+    select {
+      background: #0b0e14;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text);
+      gap: 8px;
+    }
+    .check-row input { accent-color: var(--accent); cursor: pointer; }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stage {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .scrubber {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 240px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+    }
+    .scrubber span {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .canvas-wrap {
+      flex: 1;
+      min-height: 360px;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .canvas-wrap img, .canvas-wrap video {
+      max-width: 100%;
+      max-height: 70vh;
+      object-fit: contain;
+      display: block;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 40px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .progress-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .progress-box.visible { display: flex; }
+    .bar-track {
+      height: 8px;
+      background: #0b0e14;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.2s ease;
+    }
+    .result-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">ASCII::4K</div>
+      <div>
+        <h1>Asciify Wallpaper Studio</h1>
+        <span>Convert any live wallpaper video, GIF, or image into crisp 4K ASCII art</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <div id="hwPill" class="status-pill" style="color:var(--green);border-color:rgba(52,211,153,0.35);">Detecting GPU...</div>
+      <div id="metaPill" class="status-pill">No source loaded</div>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <div class="card">
+        <div class="card-title">1. Source Wallpaper</div>
+        <div id="dropzone" class="dropzone">
+          <strong>Drop live wallpaper or click to browse</strong>
+          <small>.mp4, .webm, .mkv, .mov, .gif, .webp, .png, .jpg</small>
+        </div>
+        <input id="fileInput" type="file" accept="video/*,image/*,.mkv,.webp,.gif" hidden />
+        <div class="btn-row">
+          <button id="demoBtn" style="flex:1">Load Neon Blade Demo</button>
+        </div>
+        <div id="fileInfo" style="font-family:var(--mono);font-size:11px;color:var(--muted);display:none;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">2. Style Preset</div>
+        <div class="preset-grid" id="presetGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">3. Output &amp; Grid</div>
+        <div class="two-col">
+          <label class="field">
+            <span>Resolution</span>
+            <select id="resolution">
+              <option value="4k" selected>4K (3840x2160)</option>
+              <option value="1440p">1440p (2560x1440)</option>
+              <option value="1080p">1080p (1920x1080)</option>
+              <option value="720p">720p (1280x720)</option>
+              <option value="4k-vertical">4K Phone (2160x3840)</option>
+              <option value="1080p-vertical">1080p Phone (1080x1920)</option>
+              <option value="source">Match Source</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Framerate (FPS)</span>
+            <select id="fps">
+              <option value="" selected>Match Source</option>
+              <option value="60">60 fps</option>
+              <option value="30">30 fps</option>
+              <option value="24">24 fps (Cinema)</option>
+              <option value="15">15 fps (Compact)</option>
+              <option value="12">12 fps (Lo-fi)</option>
+            </select>
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field">
+            <span>Aspect Fit</span>
+            <select id="fit_mode">
+              <option value="cover" selected>Cover (Fill)</option>
+              <option value="contain">Contain (Fit)</option>
+              <option value="stretch">Stretch</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Color Mode</span>
+            <select id="color_mode">
+              <option value="color">Vivid Color</option>
+              <option value="mono">Monochrome</option>
+              <option value="accent">Selective Accent</option>
+              <option value="duotone">Duotone</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Char Ramp</span>
+          <select id="ramp">
+            <option value="asciilicious">Asciilicious (70)</option>
+            <option value="classic">Classic (10)</option>
+            <option value="dense">Dense (11)</option>
+            <option value="cyber">Cyber (23)</option>
+            <option value="blocks">Blocks (5)</option>
+          </select>
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Cell Height (Density)</span><span class="field-val" id="val_cell_height">16px</span></div>
+          <input id="cell_height" type="range" min="10" max="28" step="1" value="16" />
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="card-title">4. Tone &amp; Detail</div>
+        <label class="field">
+          <div class="field-head"><span>Contrast</span><span class="field-val" id="val_contrast">1.25</span></div>
+          <input id="contrast" type="range" min="0.6" max="2.4" step="0.05" value="1.25" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Gamma</span><span class="field-val" id="val_gamma">0.92</span></div>
+          <input id="gamma" type="range" min="0.4" max="1.8" step="0.02" value="0.92" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Brightness</span><span class="field-val" id="val_brightness">1.08</span></div>
+          <input id="brightness" type="range" min="0.5" max="1.8" step="0.02" value="1.08" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Saturation</span><span class="field-val" id="val_saturation">1.35</span></div>
+          <input id="saturation" type="range" min="0.0" max="2.5" step="0.05" value="1.35" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Black Cutoff</span><span class="field-val" id="val_black_cutoff">0.06</span></div>
+          <input id="black_cutoff" type="range" min="0.0" max="0.45" step="0.01" value="0.06" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Color Floor</span><span class="field-val" id="val_color_floor">0.35</span></div>
+          <input id="color_floor" type="range" min="0.05" max="0.80" step="0.02" value="0.35" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Edge Boost</span><span class="field-val" id="val_edge_boost">0.35</span></div>
+          <input id="edge_boost" type="range" min="0.0" max="1.2" step="0.05" value="0.35" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Neon Glow</span><span class="field-val" id="val_glow">0.00</span></div>
+          <input id="glow" type="range" min="0.0" max="0.8" step="0.02" value="0.0" />
+        </label>
+        <label class="field">
+          <div class="field-head"><span>Anti-Shimmer (Video)</span><span class="field-val" id="val_temporal_blend">0.18</span></div>
+          <input id="temporal_blend" type="range" min="0.0" max="0.6" step="0.02" value="0.18" />
+        </label>
+        <label class="check-row">
+          <span>Directional Edge Glyphs (| - / \)</span>
+          <input id="edge_glyphs" type="checkbox" />
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="card-title">5. Hardware &amp; Export</div>
+        <div class="two-col">
+          <label class="field">
+            <span>Render Device</span>
+            <select id="device">
+              <option value="auto" selected>Auto (RTX GPU)</option>
+              <option value="gpu">Force GPU</option>
+              <option value="cpu">CPU (NumPy)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Video Encoder</span>
+            <select id="codec">
+              <option value="auto" selected>Auto (H.264 NVENC)</option>
+              <option value="h264_nvenc">H.264 NVENC</option>
+              <option value="hevc_nvenc">HEVC NVENC (Smaller)</option>
+              <option value="libx264">x264 (CPU)</option>
+              <option value="libx265">x265 (CPU)</option>
+            </select>
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field">
+            <div class="field-head"><span>Quality (CRF/CQ)</span><span class="field-val" id="val_crf">23</span></div>
+            <input id="crf" type="range" min="15" max="34" step="1" value="23" />
+          </label>
+          <label class="field">
+            <span>Max Bitrate</span>
+            <select id="max_bitrate">
+              <option value="" selected>Unlimited</option>
+              <option value="35M">35 Mbps</option>
+              <option value="20M">20 Mbps</option>
+              <option value="12M">12 Mbps</option>
+              <option value="6M">6 Mbps (Tiny)</option>
+            </select>
+          </label>
+        </div>
+        <label class="check-row">
+          <span>Also save 4K PNG still</span>
+          <input id="export_png" type="checkbox" checked />
+        </label>
+        <label class="check-row">
+          <span>Also save Animated WebP</span>
+          <input id="export_webp" type="checkbox" />
+        </label>
+        <label class="check-row">
+          <span>Keep source audio</span>
+          <input id="keep_audio" type="checkbox" />
+        </label>
+        <button id="renderBtn" class="primary" disabled>Render 4K ASCII Wallpaper</button>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="toolbar">
+        <div class="scrubber">
+          <span>Frame</span>
+          <input id="frameSlider" type="range" min="0" max="0" value="0" disabled />
+          <span id="frameLabel">0 / 0</span>
+        </div>
+        <div class="btn-row">
+          <button id="zoomBtn" disabled>1:1 Pixel Zoom: OFF</button>
+          <button id="viewModeBtn" style="display:none">Show Rendered Video</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap" id="stageWrap">
+        <div class="empty-state" id="emptyState">
+          Drop any live wallpaper video, GIF, or image on the left<br />
+          or click <b>Load Neon Blade Demo</b> to test immediately.
+        </div>
+        <img id="previewImg" style="display:none" alt="Live ASCII Preview" />
+        <video id="resultVideo" style="display:none" controls loop autoplay muted playsinline></video>
+      </div>
+
+      <div id="progressBox" class="progress-box">
+        <div class="result-bar">
+          <span id="progressText">Preparing render...</span>
+          <span id="progressStats">0%</span>
+        </div>
+        <div class="bar-track"><div id="barFill" class="bar-fill"></div></div>
+        <div id="downloadRow" class="btn-row" style="display:none"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      fileId: null,
+      info: null,
+      preset: "vivid-color",
+      presets: {},
+      zoomCrop: false,
+      showingVideo: false,
+      previewTimer: null,
+      renderPoll: null,
+      duotone_dark: [0, 60, 120],
+      duotone_bright: [0, 245, 255],
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    const sliderIds = [
+      "cell_height", "contrast", "gamma", "brightness", "saturation",
+      "black_cutoff", "color_floor", "edge_boost", "glow", "temporal_blend", "crf"
+    ];
+
+    function updateReadouts() {
+      for (const id of sliderIds) {
+        const val = $(id).value;
+        if (id === "cell_height") $("val_" + id).textContent = val + "px";
+        else if (id === "crf") $("val_" + id).textContent = val;
+        else $("val_" + id).textContent = Number(val).toFixed(2);
+      }
+    }
+
+    function gatherConfig() {
+      const fpsVal = $("fps").value;
+      const maxBr = $("max_bitrate").value;
+      return {
+        preset: state.preset,
+        resolution: $("resolution").value,
+        fps: fpsVal ? Number(fpsVal) : null,
+        crf: Number($("crf").value),
+        max_bitrate: maxBr || null,
+        fit_mode: $("fit_mode").value,
+        color_mode: $("color_mode").value,
+        ramp: $("ramp").value,
+        cell_height: Number($("cell_height").value),
+        contrast: Number($("contrast").value),
+        gamma: Number($("gamma").value),
+        brightness: Number($("brightness").value),
+        saturation: Number($("saturation").value),
+        black_cutoff: Number($("black_cutoff").value),
+        color_floor: Number($("color_floor").value),
+        edge_boost: Number($("edge_boost").value),
+        glow: Number($("glow").value),
+        temporal_blend: Number($("temporal_blend").value),
+        edge_glyphs: $("edge_glyphs").checked,
+        device: $("device").value,
+        codec: $("codec").value,
+        keep_audio: $("keep_audio").checked,
+        duotone_dark: state.duotone_dark,
+        duotone_bright: state.duotone_bright,
+      };
+    }
+
+    function applyPreset(name) {
+      state.preset = name;
+      const p = state.presets[name] || {};
+      for (const btn of document.querySelectorAll(".preset-btn")) {
+        btn.classList.toggle("active", btn.dataset.preset === name);
+      }
+      if (p.color_mode) $("color_mode").value = p.color_mode;
+      if (p.ramp) $("ramp").value = p.ramp;
+      for (const id of sliderIds) {
+        if (p[id] !== undefined) $(id).value = p[id];
+      }
+      if (p.edge_glyphs !== undefined) $("edge_glyphs").checked = Boolean(p.edge_glyphs);
+      if (p.duotone_dark) state.duotone_dark = p.duotone_dark;
+      if (p.duotone_bright) state.duotone_bright = p.duotone_bright;
+      updateReadouts();
+      schedulePreview();
+    }
+
+    async function loadPresets() {
+      const res = await fetch("/api/presets");
+      const data = await res.json();
+      state.presets = data.presets;
+      const caps = data.capabilities || {};
+      if (caps.gpu_available) {
+        const enc = caps.nvenc_h264 ? " + NVENC" : " + x264";
+        $("hwPill").textContent = `${caps.gpu_name.split("/")[0]}${enc}`;
+      } else {
+        $("hwPill").textContent = "CPU Mode";
+        $("hwPill").style.color = "var(--muted)";
+      }
+      const grid = $("presetGrid");
+      grid.innerHTML = "";
+      for (const name of Object.keys(data.presets)) {
+        const btn = document.createElement("button");
+        btn.className = "preset-btn" + (name === state.preset ? " active" : "");
+        btn.dataset.preset = name;
+        btn.textContent = name;
+        btn.onclick = () => applyPreset(name);
+        grid.appendChild(btn);
+      }
+      applyPreset(state.preset);
+    }
+
+    function setLoadedFile(data) {
+      state.fileId = data.file_id;
+      state.info = data.info;
+      state.showingVideo = false;
+      $("resultVideo").style.display = "none";
+      $("resultVideo").pause();
+      $("viewModeBtn").style.display = "none";
+
+      const maxIdx = Math.max(0, (data.info.frame_count || 1) - 1);
+      $("frameSlider").max = String(maxIdx);
+      $("frameSlider").value = String(Math.floor(maxIdx * 0.25));
+      $("frameSlider").disabled = maxIdx === 0;
+      $("frameLabel").textContent = `${$("frameSlider").value} / ${maxIdx}`;
+      $("zoomBtn").disabled = false;
+      $("renderBtn").disabled = false;
+
+      $("fileInfo").style.display = "block";
+      $("fileInfo").textContent = `${data.filename} | ${data.info.width}x${data.info.height} @ ${data.info.fps.toFixed(1)}fps (${data.info.frame_count} frames)`;
+      $("emptyState").style.display = "none";
+      schedulePreview(true);
+    }
+
+    async function uploadFile(file) {
+      $("metaPill").textContent = "Uploading " + file.name + "...";
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "X-Filename": encodeURIComponent(file.name) },
+        body: file,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      setLoadedFile(data);
+    }
+
+    function schedulePreview(immediate = false) {
+      if (!state.fileId) return;
+      clearTimeout(state.previewTimer);
+      state.previewTimer = setTimeout(fetchPreview, immediate ? 0 : 75);
+    }
+
+    async function fetchPreview() {
+      if (!state.fileId) return;
+      if (state.showingVideo) {
+        state.showingVideo = false;
+        $("resultVideo").style.display = "none";
+        $("resultVideo").pause();
+        $("previewImg").style.display = "block";
+      }
+      const frameIdx = Number($("frameSlider").value);
+      $("frameLabel").textContent = `${frameIdx} / ${$("frameSlider").max}`;
+      const res = await fetch("/api/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          file_id: state.fileId,
+          frame_index: frameIdx,
+          zoom_crop: state.zoomCrop,
+          config: gatherConfig(),
+        }),
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const oldUrl = $("previewImg").dataset.objUrl;
+      $("previewImg").src = url;
+      $("previewImg").dataset.objUrl = url;
+      $("previewImg").style.display = "block";
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+
+      const grid = res.headers.get("X-Grid-Size") || "";
+      const target = res.headers.get("X-Target-Size") || "";
+      const ms = res.headers.get("X-Render-Ms") || "";
+      $("metaPill").textContent = `Target ${target} | Grid ${grid} chars | Preview ${ms}ms`;
+    }
+
+    async function startRender() {
+      if (!state.fileId) return;
+      $("renderBtn").disabled = true;
+      $("progressBox").classList.add("visible");
+      $("downloadRow").style.display = "none";
+      $("downloadRow").innerHTML = "";
+      $("barFill").style.width = "0%";
+      $("progressText").textContent = "Starting 4K FFmpeg render...";
+      $("progressStats").textContent = "0%";
+
+      const res = await fetch("/api/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          file_id: state.fileId,
+          export_png: $("export_png").checked,
+          export_webp: $("export_webp").checked,
+          still_fraction: Number($("frameSlider").value) / Math.max(1, Number($("frameSlider").max)),
+          config: gatherConfig(),
+        }),
+      });
+      const { job_id, error } = await res.json();
+      if (error) {
+        $("progressText").textContent = "Error: " + error;
+        $("renderBtn").disabled = false;
+        return;
+      }
+
+      clearInterval(state.renderPoll);
+      state.renderPoll = setInterval(async () => {
+        const jr = await fetch("/api/jobs/" + job_id);
+        const job = await jr.json();
+        const pct = job.total ? Math.min(100, (job.done / job.total) * 100) : 0;
+        $("barFill").style.width = pct.toFixed(1) + "%";
+        $("progressStats").textContent = `${pct.toFixed(1)}% (${job.done}/${job.total})`;
+
+        if (job.status === "running") {
+          $("progressText").textContent = `Rendering frames... elapsed ${job.elapsed}s | ETA ${job.eta}s`;
+        } else if (job.status === "done") {
+          clearInterval(state.renderPoll);
+          $("renderBtn").disabled = false;
+          const r = job.result;
+          const sizeStr = r.file_size_mb !== undefined ? ` | ${r.file_size_mb} MB` : "";
+          $("progressText").textContent = `Complete in ${r.elapsed_sec}s (${r.render_fps || ""} fps) — ${r.resolution[0]}x${r.resolution[1]} @ ${r.fps || ""}fps${sizeStr} [${(r.device || "CPU").split("/")[0]} + ${r.codec || ""}]`;
+          const row = $("downloadRow");
+          row.style.display = "flex";
+          const urls = r.urls || {};
+          if (urls.mp4) {
+            const mp4Label = r.file_size_mb !== undefined ? `Download MP4 (${r.file_size_mb} MB)` : "Download MP4";
+            row.innerHTML += `<a class="btn" href="${urls.mp4}" download>${mp4Label}</a>`;
+            $("resultVideo").src = urls.mp4;
+            $("viewModeBtn").style.display = "inline-flex";
+            state.showingVideo = true;
+            $("previewImg").style.display = "none";
+            $("resultVideo").style.display = "block";
+            $("viewModeBtn").textContent = "Show Live Preview";
+          }
+          if (urls.png) row.innerHTML += `<a class="btn" href="${urls.png}" download>Download 4K PNG</a>`;
+          if (urls.webp) row.innerHTML += `<a class="btn" href="${urls.webp}" download>Download WebP</a>`;
+        } else if (job.status === "error") {
+          clearInterval(state.renderPoll);
+          $("renderBtn").disabled = false;
+          $("progressText").textContent = "Error: " + job.error;
+        }
+      }, 400);
+    }
+
+    // Wire events
+    const dz = $("dropzone");
+    dz.onclick = () => $("fileInput").click();
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("drag"); };
+    dz.ondragleave = () => dz.classList.remove("drag");
+    dz.ondrop = (e) => {
+      e.preventDefault();
+      dz.classList.remove("drag");
+      if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+    };
+    $("fileInput").onchange = (e) => {
+      if (e.target.files[0]) uploadFile(e.target.files[0]);
+    };
+    $("demoBtn").onclick = async () => {
+      $("metaPill").textContent = "Generating Neon Blade demo wallpaper...";
+      const res = await fetch("/api/demo", { method: "POST" });
+      const data = await res.json();
+      setLoadedFile(data);
+    };
+    $("frameSlider").oninput = () => schedulePreview();
+    for (const id of sliderIds) {
+      $(id).oninput = () => { updateReadouts(); schedulePreview(); };
+    }
+    for (const id of ["resolution", "fit_mode", "color_mode", "ramp", "edge_glyphs"]) {
+      $(id).onchange = () => schedulePreview();
+    }
+    $("zoomBtn").onclick = () => {
+      state.zoomCrop = !state.zoomCrop;
+      $("zoomBtn").textContent = `1:1 Pixel Zoom: ${state.zoomCrop ? "ON" : "OFF"}`;
+      schedulePreview(true);
+    };
+    $("viewModeBtn").onclick = () => {
+      state.showingVideo = !state.showingVideo;
+      if (state.showingVideo) {
+        $("previewImg").style.display = "none";
+        $("resultVideo").style.display = "block";
+        $("resultVideo").play();
+        $("viewModeBtn").textContent = "Show Live Preview";
+      } else {
+        $("resultVideo").pause();
+        $("resultVideo").style.display = "none";
+        $("previewImg").style.display = "block";
+        $("viewModeBtn").textContent = "Show Rendered Video";
+      }
+    };
+    $("renderBtn").onclick = startRender;
+
+    loadPresets();
+  </script>
+</body>
+</html>
